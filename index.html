@@ -1,1 +1,236 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 Navigator</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 20px;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+.card {
+  max-width: 430px;
+  margin: auto;
+  padding: 22px;
+  background: #1e293b;
+  border-radius: 18px;
+}
+
+h2 { text-align: center; }
+
+.status {
+  text-align: center;
+  color: #22c55e;
+}
+
+.data {
+  background: #334155;
+  padding: 14px;
+  margin: 10px 0;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+
+input, button {
+  width: 100%;
+  padding: 13px;
+  margin: 7px 0;
+  border: 0;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+input { background: white; }
+
+button {
+  background: #22c55e;
+  font-weight: bold;
+}
+
+.stop {
+  background: #ef4444;
+  color: white;
+}
+</style>
+</head>
+
+<body>
+<div class="card">
+
+<h2>ESP32 NAVIGATOR</h2>
+<p class="status" id="status">GPS stopped</p>
+
+<h3>LIVE PHONE GPS</h3>
+
+<div class="data" id="lat">Latitude: --</div>
+<div class="data" id="lon">Longitude: --</div>
+<div class="data" id="speed">Speed: -- km/h</div>
+<div class="data" id="accuracy">Accuracy: --</div>
+
+<h3>DESTINATION</h3>
+
+<input id="destLat" type="number" step="any"
+placeholder="Destination latitude">
+
+<input id="destLon" type="number" step="any"
+placeholder="Destination longitude">
+
+<button onclick="saveDestination()">
+SAVE DESTINATION
+</button>
+
+<div class="data" id="destinationStatus">
+Destination not selected
+</div>
+
+<button onclick="startGPS()">START GPS</button>
+<button class="stop" onclick="stopGPS()">STOP GPS</button>
+
+</div>
+
+<script>
+let watchID = null;
+let currentGPS = null;
+
+let destination = {
+  latitude: null,
+  longitude: null
+};
+
+// Update the displayed GPS information
+function updateDisplay(position) {
+  const c = position.coords;
+
+  currentGPS = {
+    latitude: c.latitude,
+    longitude: c.longitude,
+    speed_kmh: c.speed === null
+      ? null
+      : Number((c.speed * 3.6).toFixed(2)),
+    accuracy: c.accuracy
+  };
+
+  document.getElementById("lat").innerText =
+    "Latitude: " + c.latitude.toFixed(6);
+
+  document.getElementById("lon").innerText =
+    "Longitude: " + c.longitude.toFixed(6);
+
+  document.getElementById("speed").innerText =
+    "Speed: " +
+    (currentGPS.speed_kmh === null
+      ? "Unavailable"
+      : currentGPS.speed_kmh + " km/h");
+
+  document.getElementById("accuracy").innerText =
+    "Accuracy: " + c.accuracy.toFixed(1) + " metres";
+
+  sendGPSData();
+}
+
+// Save destination coordinates
+function saveDestination() {
+  const latInput = document.getElementById("destLat").value;
+  const lonInput = document.getElementById("destLon").value;
+
+  const lat = Number(latInput);
+  const lon = Number(lonInput);
+
+  if (
+    latInput === "" || lonInput === "" ||
+    !Number.isFinite(lat) || !Number.isFinite(lon) ||
+    lat < -90 || lat > 90 ||
+    lon < -180 || lon > 180
+  ) {
+    alert("Enter valid destination coordinates.");
+    return;
+  }
+
+  destination.latitude = lat;
+  destination.longitude = lon;
+
+  document.getElementById("destinationStatus").innerText =
+    "Destination saved: " + lat + ", " + lon;
+
+  sendGPSData();
+}
+
+// Send JSON data
+function sendGPSData() {
+  const message = {
+    latitude: currentGPS ? currentGPS.latitude : null,
+    longitude: currentGPS ? currentGPS.longitude : null,
+    speed_kmh: currentGPS ? currentGPS.speed_kmh : null,
+    accuracy: currentGPS ? currentGPS.accuracy : null,
+    destination_latitude: destination.latitude,
+    destination_longitude: destination.longitude,
+    gps_source: "MOBILE",
+    timestamp: Date.now()
+  };
+
+  // Temporary testing: display the message in browser console.
+  console.log("GPS JSON:", JSON.stringify(message));
+}
+
+// Start phone GPS
+function startGPS() {
+  if (!window.isSecureContext) {
+    alert("Please open the website using HTTPS.");
+    return;
+  }
+
+  if (!navigator.geolocation) {
+    alert("GPS is not supported by this browser.");
+    return;
+  }
+
+  if (watchID !== null) return;
+
+  watchID = navigator.geolocation.watchPosition(
+    position => {
+      updateDisplay(position);
+
+      document.getElementById("status").innerText =
+        "PHONE GPS ACTIVE";
+    },
+
+    error => {
+      document.getElementById("status").innerText =
+        "GPS error: " + error.message;
+    },
+
+    {
+      enableHighAccuracy: true,
+      maximumAge: 1000,
+      timeout: 15000
+    }
+  );
+
+  document.getElementById("status").innerText =
+    "Waiting for GPS...";
+}
+
+// Stop phone GPS
+function stopGPS() {
+  if (watchID !== null) {
+    navigator.geolocation.clearWatch(watchID);
+    watchID = null;
+  }
+
+  document.getElementById("status").innerText =
+    "GPS STOPPED";
+}
+</script>
+
+</body>
+</html>
+
